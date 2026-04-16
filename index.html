@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CTAP - App Tático</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  color: #fff;
+  background: url('logo.jpg') no-repeat center center fixed;
+  background-size: cover;
+}
+
+.overlay {
+  background: rgba(0,0,0,0.85);
+  min-height: 100vh;
+}
+
+header {
+  text-align: center;
+  padding: 15px;
+}
+
+header img {
+  width: 120px;
+  border-radius: 50%;
+}
+
+.container {
+  padding: 15px;
+}
+
+.card {
+  background: rgba(0,0,0,0.8);
+  padding: 15px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+}
+
+button {
+  padding: 10px;
+  border: none;
+  background: red;
+  color: white;
+  margin-top: 5px;
+  border-radius: 5px;
+}
+
+input {
+  width: 100%;
+  padding: 8px;
+  margin-top: 5px;
+}
+
+.nome-item {
+  background: #1e1e1e;
+  padding: 5px;
+  margin: 3px 0;
+  border-radius: 5px;
+}
+
+.tab {
+  display: flex;
+  position: fixed;
+  bottom: 0;
+  width: 100%;
+  background: black;
+}
+
+.tab button {
+  flex: 1;
+}
+
+.hidden {
+  display: none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="overlay">
+
+<header>
+  <img src="logo.jpg">
+  <h2>CTAP - App Tático</h2>
+</header>
+
+<div class="container">
+
+  <!-- JOGO -->
+  <div id="jogos">
+    <div class="card">
+
+      <h3>Configuração do Jogo</h3>
+
+      <input id="local" placeholder="Local do jogo">
+      <input id="data" type="date">
+      <input id="hora" type="time">
+
+      <button onclick="salvarEvento()">Salvar Evento</button>
+
+      <div id="infoEvento"></div>
+
+      <hr>
+
+      <h3>Confirmar Presença</h3>
+
+      <input id="nome" placeholder="Seu nome">
+      <button onclick="confirmar()">Confirmar</button>
+
+      <h3>Jogadores Confirmados</h3>
+      <div id="lista"></div>
+
+      <h3>Observações</h3>
+      <input id="obs" placeholder="Observação">
+      <button onclick="salvarObs()">Salvar</button>
+      <div id="obsTexto"></div>
+
+    </div>
+  </div>
+
+  <!-- MISSÕES -->
+  <div id="missoes" class="hidden">
+    <div class="card">
+
+      <h3>Missões</h3>
+
+      <input id="novaMissao" placeholder="Nova missão">
+      <button onclick="addMissao()">Adicionar</button>
+
+      <div id="listaMissoes"></div>
+
+    </div>
+  </div>
+
+</div>
+
+<div class="tab">
+  <button onclick="mostrar('jogos')">Jogos</button>
+  <button onclick="mostrar('missoes')">Missões</button>
+</div>
+
+</div>
+
+<!-- FIREBASE -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "SUA_KEY",
+  authDomain: "SEU_APP.firebaseapp.com",
+  projectId: "SEU_ID",
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// TEMPO REAL
+db.collection("app").doc("dados").onSnapshot((doc) => {
+  const data = doc.data();
+  if (!data) return;
+
+  // RESET AUTOMÁTICO
+  if (data.timestamp && Date.now() > data.timestamp) {
+    db.collection("app").doc("dados").update({
+      confirmados: [],
+      missoes: [],
+      obs: ""
+    });
+  }
+
+  // EVENTO
+  document.getElementById("infoEvento").innerHTML =
+    `<b>Local:</b> ${data.local || ""}<br>
+     <b>Data:</b> ${data.data || ""}<br>
+     <b>Hora:</b> ${data.hora || ""}`;
+
+  // LISTA
+  document.getElementById("lista").innerHTML =
+    (data.confirmados || []).map(n => `<div class="nome-item">✔ ${n}</div>`).join("");
+
+  // MISSÕES
+  document.getElementById("listaMissoes").innerHTML =
+    (data.missoes || []).map(m => `<div class="nome-item">🎯 ${m}</div>`).join("");
+
+  // OBS
+  document.getElementById("obsTexto").innerHTML =
+    "<b>Obs:</b> " + (data.obs || "");
+});
+
+// SALVAR EVENTO
+function salvarEvento() {
+  let local = document.getElementById("local").value;
+  let data = document.getElementById("data").value;
+  let hora = document.getElementById("hora").value;
+
+  let timestamp = new Date(`${data}T${hora}`).getTime();
+
+  db.collection("app").doc("dados").update({
+    local,
+    data,
+    hora,
+    timestamp
+  });
+}
+
+// CONFIRMAR
+function confirmar() {
+  let nome = document.getElementById("nome").value.trim();
+  if (!nome) return;
+
+  db.collection("app").doc("dados").update({
+    confirmados: firebase.firestore.FieldValue.arrayUnion(nome)
+  });
+
+  document.getElementById("nome").value = "";
+}
+
+// OBS
+function salvarObs() {
+  let obs = document.getElementById("obs").value;
+
+  db.collection("app").doc("dados").update({
+    obs
+  });
+}
+
+// MISSÃO
+function addMissao() {
+  let m = document.getElementById("novaMissao").value.trim();
+  if (!m) return;
+
+  db.collection("app").doc("dados").update({
+    missoes: firebase.firestore.FieldValue.arrayUnion(m)
+  });
+
+  document.getElementById("novaMissao").value = "";
+}
+
+// NAVEGAÇÃO
+function mostrar(tela) {
+  document.getElementById("jogos").classList.add("hidden");
+  document.getElementById("missoes").classList.add("hidden");
+  document.getElementById(tela).classList.remove("hidden");
+}
+</script>
+
+</body>
+</html>
